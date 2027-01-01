@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const read = (f) => JSON.parse(readFileSync(`${process.argv[2]}/${f}`, 'utf8'));
+const first = read('first.json'); const last = read('last.json');
+for (const { fields: f } of last.Stories) console.log(`${f.Status.padEnd(13)} ${(f.Priority ?? '-').padEnd(7)} ${f.Headline}`);
+console.log('\nAlerts:'); for (const a of last.alerts) console.log('-', a.text.replace(/\n/g, '\n  '));
+assert.equal(first.Stories.length, 4, 'four stories saved');
+assert.equal(last.Stories.length, 4, 'second run added no duplicates');
+assert.equal(last.aiCalls, 4, 'AI was not paid twice for the same story');
+const count = (s) => last.Stories.filter((r) => r.fields.Status === s).length;
+assert.deepEqual([count('Recommended'), count('Needs Review'), count('Filtered Out')], [2, 1, 1]);
+for (const { fields: f } of last.Stories) assert.equal(f.Source, f['Source URL'].includes('justice') ? 'DOJ press releases' : 'Local news', 'story has the right source');
+assert.ok(last.alerts.some((a) => /unreadable: Bad data/.test(a.text)), 'unreadable source was reported');
+assert.ok(last.alerts.some((a) => /Broken site/.test(a.text)), 'failed source was reported');
+assert.ok(last.alerts.some((a) => /High priority/.test(a.text)), 'high priority alert sent');
+assert.ok(last.alerts.some((a) => /3 stories are waiting/.test(a.text)), 'digest sent');
+console.log('\nEnd-to-end test passed');

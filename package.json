@@ -1,0 +1,15 @@
+{
+  "name": "news-desk-automation",
+  "version": "1.0.0",
+  "description": "n8n + Airtable + AI demo: collects news, filters it with AI and runs an editorial approval queue",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "build": "node scripts/build-workflows.mjs",
+    "test": "node --test test/*.test.mjs",
+    "mock": "node test/mock-server.mjs",
+    "setup:airtable": "node --env-file=.env scripts/setup-airtable.mjs"
+  },
+  "engines": { "node": ">=22" }
+}

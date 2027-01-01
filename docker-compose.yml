@@ -1,0 +1,16 @@
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.50.24
+    restart: unless-stopped
+    ports: ["127.0.0.1:5678:5678"]
+    env_file: .env
+    environment:
+      GENERIC_TIMEZONE: America/New_York
+      TZ: America/New_York
+      # The workflows read settings from .env. Anyone who can edit workflows can read them too.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./workflows:/workflows:ro
+volumes:
+  n8n_data:

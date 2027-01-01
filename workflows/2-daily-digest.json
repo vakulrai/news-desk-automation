@@ -1,0 +1,174 @@
+{
+  "id": "newsdeskdigest01",
+  "name": "News Desk 2 - Daily digest",
+  "nodes": [
+    {
+      "id": "every-morning",
+      "name": "Every Morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "run-now",
+      "name": "Run Now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "get-waiting-stories",
+      "name": "Get Waiting Stories",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        100
+      ],
+      "parameters": {
+        "url": "={{ $env.AIRTABLE_API_URL }}/v0/{{ $env.AIRTABLE_BASE_ID }}/Stories",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.AIRTABLE_TOKEN }}"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filterByFormula",
+              "value": "OR({Status}='Recommended',{Status}='Needs Review')"
+            },
+            {
+              "name": "pageSize",
+              "value": "100"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ $env.AIRTABLE_API_URL }}/v0/{{ $env.AIRTABLE_BASE_ID }}/Stories{{ $pageCount > 0 ? '?offset=' + encodeURIComponent($response.body.offset) : '' }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.offset }}",
+              "limitPagesFetched": true,
+              "maxRequests": 50,
+              "requestInterval": 250
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "write-digest",
+      "name": "Write Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Slack and Discord expect slightly different message bodies.\nfunction message(text, url) {\n  return /discord(app)?\\.com/i.test(String(url)) ? { content: text.slice(0, 1900) } : { text };\n}\n\nfunction storyLine(f) {\n  const place = [f.City, f.State].filter(Boolean).join(', ');\n  return `• [${f.Priority ?? 'Unrated'}] ${f.Headline}${place ? ` (${place})` : ''}\\n  ${f['Source URL']}`;\n}\n\nfunction digest(records) {\n  const rank = { High: 0, Medium: 1, Low: 2 };\n  const rows = records.map((r) => r.fields).sort((a, b) => (rank[a.Priority] ?? 3) - (rank[b.Priority] ?? 3));\n  if (!rows.length) return 'Good morning. There are no stories waiting for approval today.';\n  return `Good morning. ${rows.length} ${rows.length === 1 ? 'story is' : 'stories are'} waiting for approval:\\n${rows.slice(0, 15).map(storyLine).join('\\n')}`;\n}\n\nreturn [{ json: message(digest($input.all().flatMap((p) => p.json.records ?? [])), $env.NOTIFY_WEBHOOK_URL) }];"
+      }
+    },
+    {
+      "id": "send-digest",
+      "name": "Send Digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.NOTIFY_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "Every Morning": {
+      "main": [
+        [
+          {
+            "node": "Get Waiting Stories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Now": {
+      "main": [
+        [
+          {
+            "node": "Get Waiting Stories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Waiting Stories": {
+      "main": [
+        [
+          {
+            "node": "Write Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Digest": {
+      "main": [
+        [
+          {
+            "node": "Send Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "newsdeskerrors01"
+  },
+  "pinData": {}
+}
